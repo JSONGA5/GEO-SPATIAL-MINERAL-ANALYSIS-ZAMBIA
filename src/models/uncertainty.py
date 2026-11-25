@@ -81,6 +81,8 @@ def run_spatial_bootstrap_uncertainty(
         raise ValueError("block_col cannot contain missing spatial block IDs.")
     if np.isinf(X_full).any():
         raise ValueError("Feature matrix contains infinite values.")
+    if np.isnan(X_full).all(axis=0).any():
+        raise ValueError("One or more feature columns contain only missing values.")
 
     unique_blocks = np.unique(blocks)
     if len(unique_blocks) < 2:

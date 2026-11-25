@@ -50,3 +50,15 @@ def test_summarize_geochemical_outliers_detects_lognormal_anomalies():
     assert len(summary) == 1
     assert summary.loc[0, "anomalous_samples_count"] >= 3
     assert summary.loc[0, "log10_mad_threshold_ppm"] > summary.loc[0, "median_ppm"]
+
+
+def test_summarize_geochemical_outliers_handles_empty_and_missing_columns():
+    empty_summary = summarize_geochemical_outliers(
+        pd.DataFrame({"cu_ppm": [np.nan, np.nan]}),
+        ["cu_ppm"],
+    )
+    assert empty_summary.loc[0, "count"] == 0
+    assert empty_summary.loc[0, "anomalous_samples_pct"] == 0.0
+
+    with pytest.raises(KeyError, match="Missing geochemical column"):
+        summarize_geochemical_outliers(pd.DataFrame({"cu_ppm": [1.0]}), ["co_ppm"])

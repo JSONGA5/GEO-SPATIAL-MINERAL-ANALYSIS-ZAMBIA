@@ -104,7 +104,24 @@ def summarize_geochemical_outliers(
     """
     rows = []
     for col in element_cols:
+        if col not in df.columns:
+            raise KeyError(f"Missing geochemical column: {col}")
         series = df[col].dropna()
+        if len(series) == 0:
+            rows.append(
+                {
+                    "element": col,
+                    "count": 0,
+                    "missing_pct": 100.0,
+                    "median_ppm": np.nan,
+                    "iqr_ppm": np.nan,
+                    "max_ppm": np.nan,
+                    "log10_mad_threshold_ppm": np.nan,
+                    "anomalous_samples_count": 0,
+                    "anomalous_samples_pct": 0.0,
+                }
+            )
+            continue
         log_s = np.log10(np.clip(series, a_min=1e-6, a_max=None))
         med = np.median(log_s)
         mad = np.median(np.abs(log_s - med))

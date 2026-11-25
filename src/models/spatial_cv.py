@@ -35,6 +35,10 @@ def assign_spatial_blocks(
     """
     if not gdf.crs or not gdf.crs.is_projected:
         raise ValueError("GeoDataFrame must have a projected metric CRS (meters) for spatial blocking.")
+    if not np.isfinite(block_size_m) or block_size_m <= 0:
+        raise ValueError("block_size_m must be a finite positive number.")
+    if gdf.empty:
+        raise ValueError("Cannot assign spatial blocks to an empty GeoDataFrame.")
 
     xs = gdf.geometry.x.to_numpy()
     ys = gdf.geometry.y.to_numpy()
@@ -67,8 +71,23 @@ def get_spatial_block_splits(
     Tuple[pd.Series, list[Tuple[np.ndarray, np.ndarray]]]
         (spatial_block_ids, list of (train_idx, test_idx) arrays).
     """
+    if gdf.empty:
+        raise ValueError("Cannot create spatial splits from an empty GeoDataFrame.")
+    if target_col not in gdf.columns:
+        raise KeyError(f"Missing target column: {target_col}")
+    if not isinstance(n_splits, int) or isinstance(n_splits, bool) or n_splits < 2:
+        raise ValueError("n_splits must be an integer of at least 2.")
+
     block_ids = assign_spatial_blocks(gdf, block_size_m=block_size_m)
     y = gdf[target_col].to_numpy()
+    if set(np.unique(y)) != {0, 1}:
+        raise ValueError("target_col must contain binary 0/1 values.")
+    if block_ids.nunique() < n_splits:
+        raise ValueError(
+            f"n_splits={n_splits} exceeds the number of unique spatial blocks "
+            f"({block_ids.nunique()})."
+        )
+
     X_dummy = np.zeros((len(gdf), 1))
 
     sgkf = StratifiedGroupKFold(n_splits=n_splits, shuffle=True, random_state=seed)

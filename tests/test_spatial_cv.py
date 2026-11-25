@@ -42,3 +42,22 @@ def test_assign_spatial_blocks_rejects_unprojected_crs():
     )
     with pytest.raises(ValueError, match="projected metric CRS"):
         assign_spatial_blocks(gdf, block_size_m=25_000.0)
+
+
+def test_spatial_splits_reject_invalid_configuration():
+    gdf = gpd.GeoDataFrame(
+        {"mineral_occurrence": [0, 1, 0, 1]},
+        geometry=[
+            Point(400_000, 8_500_000),
+            Point(401_000, 8_500_000),
+            Point(402_000, 8_500_000),
+            Point(403_000, 8_500_000),
+        ],
+        crs="EPSG:32735",
+    )
+
+    with pytest.raises(ValueError, match="n_splits"):
+        get_spatial_block_splits(gdf, n_splits=1)
+
+    with pytest.raises(KeyError, match="Missing target column"):
+        get_spatial_block_splits(gdf, target_col="unknown")

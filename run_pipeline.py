@@ -105,7 +105,7 @@ def main() -> None:
         target_col="mineral_occurrence",
         base_pipeline=fitted_models["XGBoost"],
         block_col="spatial_block_id",
-        n_bootstraps=50,
+        n_bootstraps=config["validation"].get("bootstrap_iterations", 50),
         mc_noise_std=0.05,
         seed=config["project"]["random_seed"],
     )

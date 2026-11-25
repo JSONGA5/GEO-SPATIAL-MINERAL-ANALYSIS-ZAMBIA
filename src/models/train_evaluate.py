@@ -26,6 +26,7 @@ from sklearn.metrics import (
     roc_curve,
 )
 from sklearn.model_selection import StratifiedKFold
+from sklearn.base import clone
 from sklearn.pipeline import Pipeline
 from sklearn.preprocessing import StandardScaler
 from xgboost import XGBClassifier
@@ -120,8 +121,26 @@ def evaluate_models_spatial_vs_random(
         - Out-of-fold spatial probability predictions per model.
         - Fitted full-dataset model pipelines for downstream interpretation.
     """
+    missing_cols = sorted(set(feature_cols).difference(df.columns))
+    if missing_cols:
+        raise KeyError(f"Missing feature columns: {missing_cols}")
+    if target_col not in df.columns:
+        raise KeyError(f"Missing target column: {target_col}")
+    if df.empty:
+        raise ValueError("Cannot evaluate models on an empty DataFrame.")
+
     X = df[feature_cols].to_numpy(dtype=float)
     y = df[target_col].to_numpy(dtype=int)
+    if set(np.unique(y)) != {0, 1}:
+        raise ValueError("target_col must contain binary 0/1 values.")
+    if np.isnan(X).all(axis=0).any():
+        raise ValueError("One or more feature columns contain only missing values.")
+    if len(spatial_splits) < 2:
+        raise ValueError("At least two spatial splits are required.")
+    if np.min(np.bincount(y)) < len(spatial_splits):
+        raise ValueError(
+            "Each class has too few samples for the requested cross-validation splits."
+        )
 
     n_pos = max(int(y.sum()), 1)
     n_neg = len(y) - n_pos
@@ -138,18 +157,20 @@ def evaluate_models_spatial_vs_random(
         # 1. Out-of-fold Spatial Block CV predictions
         oof_prob_spatial = np.zeros(len(y), dtype=float)
         for train_idx, test_idx in spatial_splits:
-            pipeline.fit(X[train_idx], y[train_idx])
-            oof_prob_spatial[test_idx] = pipeline.predict_proba(X[test_idx])[:, 1]
+            fold_pipeline = clone(pipeline)
+            fold_pipeline.fit(X[train_idx], y[train_idx])
+            oof_prob_spatial[test_idx] = fold_pipeline.predict_proba(X[test_idx])[:, 1]
 
         # 2. Out-of-fold Random CV predictions (to measure spatial leakage optimism)
         oof_prob_random = np.zeros(len(y), dtype=float)
         for train_idx, test_idx in random_skf:
-            pipeline.fit(X[train_idx], y[train_idx])
-            oof_prob_random[test_idx] = pipeline.predict_proba(X[test_idx])[:, 1]
+            fold_pipeline = clone(pipeline)
+            fold_pipeline.fit(X[train_idx], y[train_idx])
+            oof_prob_random[test_idx] = fold_pipeline.predict_proba(X[test_idx])[:, 1]
 
         # 3. Compute metrics at operational probability threshold
         y_pred_spatial = (oof_prob_spatial >= threshold).astype(int)
-        tn, fp, fn, tp = confusion_matrix(y, y_pred_spatial).ravel()
+        tn, fp, fn, tp = confusion_matrix(y, y_pred_spatial, labels=[0, 1]).ravel()
 
         roc_spatial = roc_auc_score(y, oof_prob_spatial)
         pr_spatial = average_precision_score(y, oof_prob_spatial)
